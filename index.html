@@ -1,0 +1,373 @@
+<!DOCTYPE html>
+<html lang="ur">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Guardian — Device</title>
+<style>
+  :root{
+    --bg:#0a0f0d;
+    --panel:#0f1713;
+    --line:#1c2b23;
+    --text:#dce8e1;
+    --muted:#6f8a7d;
+    --accent:#39ff9c;
+    --accent-dim:#1f8f5c;
+    --danger:#ff4d4d;
+    --mono:'JetBrains Mono','Courier New',monospace;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+  html,body{height:100%;margin:0;}
+  body{
+    background:radial-gradient(ellipse at top,#0d1613 0%,#070b09 70%);
+    color:var(--text);
+    font-family:var(--mono);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    min-height:100vh;
+    padding:20px;
+  }
+  .scanlines{
+    position:fixed;inset:0;pointer-events:none;
+    background:repeating-linear-gradient(0deg,rgba(57,255,156,0.02) 0px,rgba(57,255,156,0.02) 1px,transparent 1px,transparent 3px);
+    z-index:1;
+  }
+  .card{
+    width:100%;max-width:380px;
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:4px;
+    overflow:hidden;
+    position:relative;
+    z-index:2;
+    box-shadow:0 0 60px rgba(57,255,156,0.06), 0 20px 40px rgba(0,0,0,0.5);
+  }
+  .card::before{
+    content:'';position:absolute;top:0;left:0;right:0;height:2px;
+    background:linear-gradient(90deg,transparent,var(--accent),transparent);
+    animation:sweep 3s linear infinite;
+  }
+  @keyframes sweep{0%{transform:translateX(-100%)}100%{transform:translateX(100%)}}
+  .head{
+    padding:22px 24px 16px;
+    border-bottom:1px solid var(--line);
+  }
+  .eyebrow{
+    font-size:10px;letter-spacing:3px;color:var(--accent-dim);
+    text-transform:uppercase;margin-bottom:6px;
+  }
+  .title{font-size:18px;color:var(--text);letter-spacing:0.5px;}
+  .status-row{
+    display:flex;align-items:center;gap:8px;margin-top:10px;font-size:11px;color:var(--muted);
+  }
+  .dot{width:7px;height:7px;border-radius:50%;background:var(--accent);box-shadow:0 0 8px var(--accent);animation:pulse 2s infinite;}
+  @keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}
+  .body{padding:24px;}
+  .field{margin-bottom:16px;}
+  label{display:block;font-size:10px;letter-spacing:2px;color:var(--muted);text-transform:uppercase;margin-bottom:8px;}
+  input[type=password]{
+    width:100%;background:#060a08;border:1px solid var(--line);color:var(--accent);
+    padding:14px;border-radius:3px;font-family:var(--mono);font-size:16px;letter-spacing:4px;
+    outline:none;transition:border-color .2s;
+  }
+  input[type=password]:focus{border-color:var(--accent-dim);}
+  button{
+    width:100%;padding:14px;border:none;border-radius:3px;
+    background:var(--accent);color:#04140b;font-family:var(--mono);font-weight:700;
+    letter-spacing:2px;font-size:12px;text-transform:uppercase;cursor:pointer;margin-top:6px;
+    transition:filter .15s;
+  }
+  button:active{filter:brightness(0.85);}
+  .msg{font-size:11px;margin-top:12px;min-height:16px;letter-spacing:0.5px;}
+  .msg.err{color:var(--danger);}
+  .msg.ok{color:var(--accent);}
+  .foot{
+    padding:14px 24px;border-top:1px solid var(--line);
+    display:flex;justify-content:space-between;font-size:10px;color:var(--muted);letter-spacing:1px;
+  }
+  .locked-screen{
+    position:fixed;inset:0;background:#04070a;z-index:50;
+    display:none;flex-direction:column;align-items:center;justify-content:center;color:var(--danger);
+    font-family:var(--mono);text-align:center;padding:30px;
+  }
+  .locked-screen.show{display:flex;}
+  .locked-screen h1{font-size:22px;letter-spacing:2px;margin-bottom:10px;}
+  .locked-screen p{color:var(--muted);font-size:13px;line-height:1.6;}
+  video, canvas{display:none;}
+  .alarm-active{
+    animation:flash 0.5s infinite;
+  }
+  @keyframes flash{0%,100%{background:#04070a}50%{background:#2a0505}}
+  .setup-note{font-size:10px;color:var(--muted);line-height:1.6;margin-top:14px;padding:12px;background:#060a08;border:1px dashed var(--line);border-radius:3px;}
+</style>
+</head>
+<body>
+<div class="scanlines"></div>
+
+<div class="card" id="mainCard">
+  <div class="head">
+    <div class="eyebrow">Guardian // Device Node</div>
+    <div class="title" id="deviceTitle">Not registered</div>
+    <div class="status-row"><span class="dot"></span><span id="connStatus">Connecting…</span></div>
+  </div>
+  <div class="body" id="setupBody" style="display:none;">
+    <div class="field">
+      <label>Device name</label>
+      <input type="text" id="deviceNameInput" placeholder="e.g. Ahmed's Phone" style="letter-spacing:1px;">
+    </div>
+    <div class="field">
+      <label>Set unlock password</label>
+      <input type="password" id="setupPass" placeholder="••••••">
+    </div>
+    <button onclick="registerDevice()">Activate protection</button>
+    <div class="msg" id="setupMsg"></div>
+  </div>
+
+  <div class="body" id="unlockBody" style="display:none;">
+    <div class="field">
+      <label>Enter password</label>
+      <input type="password" id="unlockPass" placeholder="••••••" maxlength="20" autofocus>
+    </div>
+    <button onclick="tryUnlock()">Unlock</button>
+    <div class="msg" id="unlockMsg"></div>
+  </div>
+
+  <div class="body" id="activeBody" style="display:none;">
+    <div class="field">
+      <label>Location</label>
+      <div id="locStat" style="font-size:12px;color:var(--muted);">reporting…</div>
+    </div>
+    <div class="field">
+      <label>Battery</label>
+      <div id="battStat" style="font-size:12px;color:var(--muted);">reading…</div>
+    </div>
+    <div class="setup-note">Ye page background mein khula/minimized rakhein taake protection active rahe. Isay home screen pe "Add to Home Screen" kar lein.</div>
+  </div>
+
+  <div class="foot">
+    <span id="idTag">ID: —</span>
+    <span id="clock">--:--:--</span>
+  </div>
+</div>
+
+<div class="locked-screen" id="alarmScreen">
+  <h1>⚠ ALARM TRIGGERED</h1>
+  <p>Remote alarm activated by admin.<br>Tap anywhere to acknowledge.</p>
+</div>
+
+<video id="video" autoplay playsinline></video>
+<canvas id="canvas"></canvas>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import {
+  getDatabase, ref, set, get, onValue, update, push, serverTimestamp
+} from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { getStorage, ref as sRef, uploadString, getDownloadURL } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-storage.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyBVtyv1Jriz_A_5jI6-LkrD1oGrqDaiOvY",
+  authDomain: "tournament1-f8885.firebaseapp.com",
+  databaseURL: "https://tournament1-f8885-default-rtdb.firebaseio.com",
+  projectId: "tournament1-f8885",
+  storageBucket: "tournament1-f8885.firebasestorage.app",
+  messagingSenderId: "380322958255",
+  appId: "1:380322958255:web:0a5dcc84e166d8d2ccfd5a"
+};
+const app = initializeApp(firebaseConfig);
+const db = getDatabase(app);
+
+// Simple SHA-256 hash for password (client-side, avoids storing plaintext)
+async function hashPass(str){
+  const enc = new TextEncoder().encode(str);
+  const buf = await crypto.subtle.digest('SHA-256', enc);
+  return Array.from(new Uint8Array(buf)).map(b=>b.toString(16).padStart(2,'0')).join('');
+}
+
+// Device ID persisted in localStorage-equivalent (in-memory + URL param fallback since artifacts can't use localStorage,
+// but this is a real deployed HTML file outside artifacts, so localStorage IS safe here).
+let DEVICE_ID = localStorage.getItem('guardian_device_id');
+if(!DEVICE_ID){
+  DEVICE_ID = 'dev_' + Math.random().toString(36).slice(2,10);
+  localStorage.setItem('guardian_device_id', DEVICE_ID);
+}
+document.getElementById('idTag').textContent = 'ID: ' + DEVICE_ID;
+
+const deviceRef = ref(db, 'devices/' + DEVICE_ID);
+const clockEl = document.getElementById('clock');
+setInterval(()=>{ clockEl.textContent = new Date().toLocaleTimeString('en-GB'); }, 1000);
+
+let isLocked = false;
+let deviceInfo = null;
+
+async function boot(){
+  const snap = await get(deviceRef);
+  if(!snap.exists()){
+    document.getElementById('setupBody').style.display='block';
+    document.getElementById('deviceTitle').textContent = 'Setup required';
+    document.getElementById('connStatus').textContent = 'Not registered';
+  } else {
+    deviceInfo = snap.val();
+    document.getElementById('deviceTitle').textContent = deviceInfo.name || 'Guardian Device';
+    document.getElementById('connStatus').textContent = 'Linked';
+    // check unlock requirement
+    if(sessionStorage.getItem('guardian_unlocked_' + DEVICE_ID) === '1'){
+      showActive();
+    } else {
+      document.getElementById('unlockBody').style.display='block';
+    }
+    listenCommands();
+    startReporting();
+  }
+}
+
+window.registerDevice = async function(){
+  const name = document.getElementById('deviceNameInput').value.trim();
+  const pass = document.getElementById('setupPass').value;
+  const msg = document.getElementById('setupMsg');
+  if(!name || pass.length < 4){
+    msg.textContent = 'Naam aur kam se kam 4-digit password dalein';
+    msg.className = 'msg err';
+    return;
+  }
+  const passHash = await hashPass(pass);
+  await set(deviceRef, {
+    name, passHash,
+    createdAt: Date.now(),
+    status: 'active',
+    commands: { lock:false, alarm:false, requestLocation:false }
+  });
+  msg.textContent = 'Activated! Reloading…';
+  msg.className = 'msg ok';
+  setTimeout(()=>location.reload(), 900);
+};
+
+window.tryUnlock = async function(){
+  const pass = document.getElementById('unlockPass').value;
+  const msg = document.getElementById('unlockMsg');
+  const passHash = await hashPass(pass);
+  if(passHash === deviceInfo.passHash){
+    sessionStorage.setItem('guardian_unlocked_' + DEVICE_ID, '1');
+    document.getElementById('unlockBody').style.display='none';
+    showActive();
+  } else {
+    msg.textContent = 'Ghalat password — is attempt ki photo li ja rahi hai';
+    msg.className = 'msg err';
+    captureIntruderSelfie();
+    logEvent('failed_unlock', { time: Date.now() });
+  }
+};
+
+function showActive(){
+  document.getElementById('activeBody').style.display='block';
+}
+
+async function logEvent(type, data){
+  await push(ref(db, 'devices/' + DEVICE_ID + '/events'), { type, ...data, time: serverTimestamp() });
+}
+
+// ---- Location reporting ----
+function reportLocation(){
+  if(!navigator.geolocation) return;
+  navigator.geolocation.getCurrentPosition(pos=>{
+    const {latitude, longitude, accuracy} = pos.coords;
+    update(ref(db, 'devices/' + DEVICE_ID + '/location'), {
+      lat: latitude, lng: longitude, accuracy, updatedAt: Date.now()
+    });
+    document.getElementById('locStat').textContent = latitude.toFixed(5)+', '+longitude.toFixed(5);
+  }, err=>{
+    document.getElementById('locStat').textContent = 'Permission denied ya unavailable';
+  }, { enableHighAccuracy:true, timeout:10000 });
+}
+
+// ---- Battery reporting ----
+async function reportBattery(){
+  if('getBattery' in navigator){
+    const bat = await navigator.getBattery();
+    const upd = ()=>{
+      update(ref(db, 'devices/' + DEVICE_ID + '/battery'), {
+        level: Math.round(bat.level*100), charging: bat.charging, updatedAt: Date.now()
+      });
+      document.getElementById('battStat').textContent = Math.round(bat.level*100)+'%' + (bat.charging?' (charging)':'');
+    };
+    upd();
+    bat.addEventListener('levelchange', upd);
+    bat.addEventListener('chargingchange', upd);
+  } else {
+    document.getElementById('battStat').textContent = 'Battery API not supported on this browser';
+  }
+}
+
+function startReporting(){
+  reportLocation();
+  reportBattery();
+  setInterval(reportLocation, 60000); // every 60s
+}
+
+// ---- Intruder selfie ----
+async function captureIntruderSelfie(){
+  try{
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const stream = await navigator.mediaDevices.getUserMedia({ video:{ facingMode:'user' } });
+    video.srcObject = stream;
+    await video.play();
+    await new Promise(r=>setTimeout(r, 600));
+    canvas.width = video.videoWidth; canvas.height = video.videoHeight;
+    canvas.getContext('2d').drawImage(video,0,0);
+    const dataUrl = canvas.toDataURL('image/jpeg', 0.7);
+    stream.getTracks().forEach(t=>t.stop());
+    await push(ref(db, 'devices/' + DEVICE_ID + '/selfies'), { image: dataUrl, time: Date.now() });
+  }catch(e){
+    console.log('Camera not available/denied', e);
+  }
+}
+
+// ---- Listen for admin commands ----
+function listenCommands(){
+  onValue(ref(db, 'devices/' + DEVICE_ID + '/commands'), snap=>{
+    const cmd = snap.val() || {};
+    if(cmd.alarm){
+      document.getElementById('alarmScreen').classList.add('show');
+      document.body.classList.add('alarm-active');
+      playAlarmSound();
+    } else {
+      document.getElementById('alarmScreen').classList.remove('show');
+      document.body.classList.remove('alarm-active');
+      stopAlarmSound();
+    }
+    if(cmd.lock){
+      sessionStorage.removeItem('guardian_unlocked_' + DEVICE_ID);
+      document.getElementById('activeBody').style.display='none';
+      document.getElementById('unlockBody').style.display='block';
+    }
+    if(cmd.requestLocation){
+      reportLocation();
+      update(ref(db, 'devices/' + DEVICE_ID + '/commands'), { requestLocation:false });
+    }
+  });
+}
+
+let audioCtx, oscillator;
+function playAlarmSound(){
+  if(oscillator) return;
+  audioCtx = new (window.AudioContext||window.webkitAudioContext)();
+  oscillator = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  oscillator.type='square'; oscillator.frequency.value=880; gain.gain.value=0.3;
+  oscillator.connect(gain); gain.connect(audioCtx.destination);
+  oscillator.start();
+}
+function stopAlarmSound(){
+  if(oscillator){ oscillator.stop(); oscillator.disconnect(); oscillator=null; }
+}
+
+document.getElementById('alarmScreen').addEventListener('click', ()=>{
+  update(ref(db, 'devices/' + DEVICE_ID + '/commands'), { alarm:false });
+});
+
+boot();
+</script>
+</body>
+</html>
